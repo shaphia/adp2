@@ -11,6 +11,7 @@ import OrdersPage from './pages/OrdersPage';
 import OrderDetailPage from './pages/OrderDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt'; 
 
 const PrivateRoute = ({ children }) => {
   const { user } = useAuth();
@@ -37,6 +38,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <CartProvider>
+          <PWAInstallPrompt />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -77,3 +79,6 @@ export default function App() {
     </BrowserRouter>
   );
 }
+// ← ADD
+
+// Inside your return/render, add <PWAInstallPrompt /> anywhere at the root level:

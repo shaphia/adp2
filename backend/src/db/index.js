@@ -1,101 +1,45 @@
-const { Pool } = require('pg');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-});
-
-const initDB = async () => {
-  const client = await pool.connect();
-  try {
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS users (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(100) NOT NULL,
-        email VARCHAR(150) UNIQUE NOT NULL,
-        password VARCHAR(255) NOT NULL,
-        role VARCHAR(10) DEFAULT 'student' CHECK (role IN ('student', 'admin')),
-        phone VARCHAR(15),
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-
-      CREATE TABLE IF NOT EXISTS categories (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(80) NOT NULL,
-        icon VARCHAR(10),
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-
-      CREATE TABLE IF NOT EXISTS menu_items (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(150) NOT NULL,
-        description TEXT,
-        price NUMERIC(8,2) NOT NULL,
-        category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-        image_url TEXT,
-        is_available BOOLEAN DEFAULT TRUE,
-        prep_time INTEGER DEFAULT 10,
-        is_veg BOOLEAN DEFAULT TRUE,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-
-      CREATE TABLE IF NOT EXISTS orders (
-        id SERIAL PRIMARY KEY,
-        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-        status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending','confirmed','preparing','ready','completed','cancelled')),
-        total_amount NUMERIC(10,2) NOT NULL,
-        payment_method VARCHAR(20) DEFAULT 'cash' CHECK (payment_method IN ('cash','upi','card','online')),
-        payment_status VARCHAR(20) DEFAULT 'pending' CHECK (payment_status IN ('pending','paid','failed')),
-        estimated_time INTEGER DEFAULT 15,
-        pickup_time TIMESTAMP,
-        notes TEXT,
-        created_at TIMESTAMP DEFAULT NOW(),
-        updated_at TIMESTAMP DEFAULT NOW()
-      );
-
-      CREATE TABLE IF NOT EXISTS order_items (
-        id SERIAL PRIMARY KEY,
-        order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE,
-        menu_item_id INTEGER REFERENCES menu_items(id) ON DELETE SET NULL,
-        quantity INTEGER NOT NULL CHECK (quantity > 0),
-        unit_price NUMERIC(8,2) NOT NULL,
-        subtotal NUMERIC(10,2) NOT NULL
-      );
-
-      INSERT INTO categories (name, icon) VALUES
-        ('All', '🍽️'),
-        ('Rice & Meals', '🍚'),
-        ('Snacks', '🥪'),
-        ('Beverages', '☕'),
-        ('Desserts', '🍮'),
-        ('South Indian', '🫓')
-      ON CONFLICT DO NOTHING;
-
-      INSERT INTO users (name, email, password, role) VALUES
-        ('Admin', 'admin@canteen.com', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin')
-      ON CONFLICT DO NOTHING;
-
-      INSERT INTO menu_items (name, description, price, category_id, is_available, prep_time, is_veg) VALUES
-        ('Veg Meals', 'Rice, sambar, rasam, 2 curries, papad', 60.00, 2, TRUE, 10, TRUE),
-        ('Chicken Biryani', 'Fragrant basmati rice with spiced chicken', 120.00, 2, TRUE, 20, FALSE),
-        ('Masala Dosa', 'Crispy dosa with spiced potato filling & chutneys', 45.00, 6, TRUE, 8, TRUE),
-        ('Idli Sambar', '3 soft idlis with sambar and coconut chutney', 35.00, 6, TRUE, 5, TRUE),
-        ('Vada', '2 crispy medu vadas with sambar', 30.00, 6, TRUE, 6, TRUE),
-        ('Samosa', '2 crispy samosas with mint chutney', 25.00, 3, TRUE, 3, TRUE),
-        ('Bread Omelette', 'Egg omelette with toasted bread', 40.00, 3, FALSE, 7, FALSE),
-        ('Filter Coffee', 'Traditional South Indian filter coffee', 20.00, 4, TRUE, 3, TRUE),
-        ('Masala Chai', 'Ginger spiced tea with milk', 15.00, 4, TRUE, 3, TRUE),
-        ('Badam Milk', 'Chilled almond flavoured milk', 30.00, 4, TRUE, 2, TRUE),
-        ('Gulab Jamun', '2 pieces warm gulab jamun', 25.00, 5, TRUE, 2, TRUE),
-        ('Kheer', 'Creamy rice pudding with cardamom', 35.00, 5, TRUE, 2, TRUE)
-      ON CONFLICT DO NOTHING;
-    `);
-    console.log('✅ Database initialized successfully');
-  } catch (err) {
-    console.error('❌ Database init error:', err.message);
-  } finally {
-    client.release();
-  }
+// In-memory store — no PostgreSQL needed
+const data = {
+  users: [
+    {
+      id: 1,
+      name: 'Admin',
+      email: 'admin@canteen.com',
+      // password = "password"
+      password: '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+      role: 'admin',
+      phone: null,
+    },
+  ],
+  categories: [
+    { id: 1, name: 'All', icon: '🍽️' },
+    { id: 2, name: 'Rice & Meals', icon: '🍚' },
+    { id: 3, name: 'Snacks', icon: '🥪' },
+    { id: 4, name: 'Beverages', icon: '☕' },
+    { id: 5, name: 'Desserts', icon: '🍮' },
+    { id: 6, name: 'South Indian', icon: '🫓' },
+  ],
+  menuItems: [
+    { id: 1,  name: 'Veg Meals',       description: 'Rice, sambar, rasam, 2 curries, papad',          price: 60,  category_id: 2, image_url: null, is_available: true,  prep_time: 10, is_veg: true  },
+    { id: 2,  name: 'Chicken Biryani', description: 'Fragrant basmati rice with spiced chicken',       price: 120, category_id: 2, image_url: null, is_available: true,  prep_time: 20, is_veg: false },
+    { id: 3,  name: 'Masala Dosa',     description: 'Crispy dosa with spiced potato filling',          price: 45,  category_id: 6, image_url: null, is_available: true,  prep_time: 8,  is_veg: true  },
+    { id: 4,  name: 'Idli Sambar',     description: '3 soft idlis with sambar and coconut chutney',   price: 35,  category_id: 6, image_url: null, is_available: true,  prep_time: 5,  is_veg: true  },
+    { id: 5,  name: 'Vada',            description: '2 crispy medu vadas with sambar',                price: 30,  category_id: 6, image_url: null, is_available: true,  prep_time: 6,  is_veg: true  },
+    { id: 6,  name: 'Samosa',          description: '2 crispy samosas with mint chutney',             price: 25,  category_id: 3, image_url: null, is_available: true,  prep_time: 3,  is_veg: true  },
+    { id: 7,  name: 'Bread Omelette',  description: 'Egg omelette with toasted bread',                price: 40,  category_id: 3, image_url: null, is_available: false, prep_time: 7,  is_veg: false },
+    { id: 8,  name: 'Filter Coffee',   description: 'Traditional South Indian filter coffee',         price: 20,  category_id: 4, image_url: null, is_available: true,  prep_time: 3,  is_veg: true  },
+    { id: 9,  name: 'Masala Chai',     description: 'Ginger spiced tea with milk',                    price: 15,  category_id: 4, image_url: null, is_available: true,  prep_time: 3,  is_veg: true  },
+    { id: 10, name: 'Badam Milk',      description: 'Chilled almond flavoured milk',                  price: 30,  category_id: 4, image_url: null, is_available: true,  prep_time: 2,  is_veg: true  },
+    { id: 11, name: 'Gulab Jamun',     description: '2 pieces warm gulab jamun',                      price: 25,  category_id: 5, image_url: null, is_available: true,  prep_time: 2,  is_veg: true  },
+    { id: 12, name: 'Kheer',           description: 'Creamy rice pudding with cardamom',              price: 35,  category_id: 5, image_url: null, is_available: true,  prep_time: 2,  is_veg: true  },
+  ],
+  orders: [],
+  orderItems: [],
+  nextId: { users: 2, orders: 1, orderItems: 1, menuItems: 13 },
 };
 
-module.exports = { pool, initDB };
+const initDB = async () => {
+  console.log('✅ Using in-memory store — no database needed');
+};
+
+module.exports = { data, initDB };

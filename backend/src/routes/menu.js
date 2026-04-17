@@ -1,85 +1,55 @@
 const express = require('express');
-const { pool } = require('../db');
+const { data } = require('../db');
 const { authMiddleware, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', async (req, res) => {
-  try {
-    const { category } = req.query;
-    let query = `
-      SELECT m.*, c.name as category_name, c.icon as category_icon
-      FROM menu_items m
-      LEFT JOIN categories c ON m.category_id = c.id
-    `;
-    const params = [];
-    if (category && category !== 'all') {
-      query += ' WHERE c.name ILIKE $1';
-      params.push(category);
-    }
-    query += ' ORDER BY m.is_available DESC, m.name';
-    const result = await pool.query(query, params);
-    res.json(result.rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Get all menu items (with optional category filter)
+router.get('/', (req, res) => {
+  const { category_id } = req.query;
+  let items = data.menuItems;
+  if (category_id && category_id !== '1')
+    items = items.filter(i => i.category_id === parseInt(category_id));
+  res.json(items);
 });
 
-router.get('/categories', async (req, res) => {
-  try {
-    const result = await pool.query('SELECT * FROM categories ORDER BY id');
-    res.json(result.rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Get categories
+router.get('/categories', (req, res) => {
+  res.json(data.categories);
 });
 
-router.post('/', authMiddleware, adminOnly, async (req, res) => {
+// Add menu item (admin)
+router.post('/', authMiddleware, adminOnly, (req, res) => {
   const { name, description, price, category_id, image_url, is_available, prep_time, is_veg } = req.body;
-  try {
-    const result = await pool.query(
-      'INSERT INTO menu_items (name, description, price, category_id, image_url, is_available, prep_time, is_veg) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
-      [name, description, price, category_id, image_url, is_available ?? true, prep_time ?? 10, is_veg ?? true]
-    );
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  if (!name || !price) return res.status(400).json({ error: 'Name and price are required' });
+  const item = {
+    id: data.nextId.menuItems++,
+    name, description: description || '',
+    price: parseFloat(price),
+    category_id: parseInt(category_id) || 1,
+    image_url: image_url || null,
+    is_available: is_available !== false,
+    prep_time: parseInt(prep_time) || 10,
+    is_veg: is_veg !== false,
+  };
+  data.menuItems.push(item);
+  res.status(201).json(item);
 });
 
-router.put('/:id', authMiddleware, adminOnly, async (req, res) => {
-  const { name, description, price, category_id, image_url, is_available, prep_time, is_veg } = req.body;
-  try {
-    const result = await pool.query(
-      'UPDATE menu_items SET name=$1, description=$2, price=$3, category_id=$4, image_url=$5, is_available=$6, prep_time=$7, is_veg=$8 WHERE id=$9 RETURNING *',
-      [name, description, price, category_id, image_url, is_available, prep_time, is_veg, req.params.id]
-    );
-    if (!result.rows.length) return res.status(404).json({ error: 'Item not found' });
-    res.json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Update menu item (admin)
+router.put('/:id', authMiddleware, adminOnly, (req, res) => {
+  const idx = data.menuItems.findIndex(i => i.id === parseInt(req.params.id));
+  if (idx === -1) return res.status(404).json({ error: 'Item not found' });
+  data.menuItems[idx] = { ...data.menuItems[idx], ...req.body, id: data.menuItems[idx].id };
+  res.json(data.menuItems[idx]);
 });
 
-router.patch('/:id/availability', authMiddleware, adminOnly, async (req, res) => {
-  try {
-    const result = await pool.query(
-      'UPDATE menu_items SET is_available=$1 WHERE id=$2 RETURNING *',
-      [req.body.is_available, req.params.id]
-    );
-    res.json(result.rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.delete('/:id', authMiddleware, adminOnly, async (req, res) => {
-  try {
-    await pool.query('DELETE FROM menu_items WHERE id=$1', [req.params.id]);
-    res.json({ message: 'Item deleted' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Delete menu item (admin)
+router.delete('/:id', authMiddleware, adminOnly, (req, res) => {
+  const idx = data.menuItems.findIndex(i => i.id === parseInt(req.params.id));
+  if (idx === -1) return res.status(404).json({ error: 'Item not found' });
+  data.menuItems.splice(idx, 1);
+  res.json({ message: 'Deleted' });
 });
 
 module.exports = router;
